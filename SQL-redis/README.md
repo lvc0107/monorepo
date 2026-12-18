@@ -6,38 +6,24 @@ makes a purchase.
 
 ## Requirements
 
-- Python 3.14
-- [uv](https://docs.astral.sh/uv/)
 - Docker with Docker Compose
 
 ## Environment setup
 
-Run this command from the project root.
-
-```bash
-bash build.sh
-```
-
-The script syncs dependencies with uv, copies `.env.example` to `.env` if
-the file is missing, and starts PostgreSQL, pgAdmin, Redis and Redis Insight with Docker Compose.
-It preserves any existing `.env`. The app reads `DATABASE_URL` from this file.
-
-The script waits up to 120 seconds for PostgreSQL and Redis to pass their
-health checks and for both UI containers to run. It then starts FastAPI
-in the foreground. Press Ctrl+C to stop the API. The containers keep
-running until you run `docker compose down`.
-
-The app listens at `http://127.0.0.1:8000`. Uvicorn runs with `--reload`
-and reloads the app when the code changes.
+Run `./start_server.sh` from the project root. It creates `.env` from
+`.env.example` if missing and preserves existing settings. Compose builds
+the API image from `Dockerfile` and starts the stack in the background.
+The script waits up to 120 seconds for readiness and prints the docs URL.
+Run it again after editing Python files to rebuild the image.
 
 FastAPI's interactive documentation is available at
 [`http://127.0.0.1:8000/docs`](http://127.0.0.1:8000/docs).
 
 If another project uses the default ports, choose alternate host ports.
-The database port override also applies to the API connection.
+The API container always connects to PostgreSQL at `db:5432`.
 
 ```bash
-POSTGRES_PORT=5433 PGADMIN_PORT=5051 API_PORT=8001 bash build.sh
+POSTGRES_PORT=5433 PGADMIN_PORT=5051 API_PORT=8001 ./start_server.sh
 ```
 
 For this example, open http://127.0.0.1:8001/docs and run
@@ -52,8 +38,7 @@ Open [Redis Insight](http://127.0.0.1:5540), select **SQL-redis**, and open
 If the connection list is empty after first-time setup, add a database with
 host `redis`, port `6379` and alias `SQL-redis`.
 
-Both GET routes check Redis first. Set `REDIS_URL` to override the local
-default `redis://127.0.0.1:6379/0`. In Redis Insight, refresh database 0 and
+Both GET routes check Redis at `redis:6379` inside Compose. In Redis Insight, refresh database 0 and
 filter by `product*`. The list uses `products:all` and each individual lookup
 uses `product:<id>`. Entries expire after five minutes.
 
@@ -67,7 +52,7 @@ until expiration.
 
 ## PostgreSQL and pgAdmin
 
-The `compose.yaml` file defines two services.
+Compose includes these database services.
 
 - **PostgreSQL 17** listens on port `5432` and stores data in the
   `postgres_data` Docker volume.
@@ -205,13 +190,13 @@ unchanged. Use migrations for schema changes. The project includes Alembic.
 
 ## Configuration
 
-The app reads `DATABASE_URL` from the environment or `.env`. The local values
-in `.env.example` match `compose.yaml`. Git ignores the actual `.env` file.
+Compose supplies `DATABASE_URL` and `REDIS_URL` using internal service names.
+The localhost database URL in `.env.example` is for running Python directly.
+Set `API_PORT`, `POSTGRES_PORT` and `PGADMIN_PORT` in `.env` to persist host ports.
 
 ## Build and testing
 
-Run `bash build.sh` to start the stack. Leave that terminal open and use a
-second terminal for the curl examples or the test script.
+Run `./start_server.sh` or its compatibility wrapper `bash build.sh`.
 
 ### Run the curl examples together
 
@@ -226,10 +211,8 @@ Each run creates a new Mouse with 10 units, lists all products, fetches the
 new product by its assigned ID and buys two units. The product remains in
 PostgreSQL with 8 units. The script repeats the lookup to show a cache hit, then reloads both keys after the purchase.
 
-## Start and stop the local server
+## Logs and shutdown
 
-Run `./start_server.sh` to launch `build.sh` in the foreground. From a second
-terminal in the project directory, run `./stop_server.sh` to stop the local
-Uvicorn reloader and run `docker compose down`. This releases the API and
-container ports while keeping named volumes. You can also run the stop
-script after pressing Ctrl+C in the first terminal.
+Run `docker compose logs -f api` to follow the API logs.
+Run `./stop_server.sh` to remove the stack's containers and network.
+Named volumes and the built image remain available for the next start.
